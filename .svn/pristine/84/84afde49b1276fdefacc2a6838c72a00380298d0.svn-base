@@ -1,0 +1,278 @@
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
+
+import components.map.Map.Pair;
+import components.map.Map1L;
+import components.queue.Queue1L;
+import components.set.Set1L;
+import components.simplereader.SimpleReader;
+import components.simplereader.SimpleReader1L;
+import components.simplewriter.SimpleWriter;
+import components.simplewriter.SimpleWriter1L;
+import components.sortingmachine.SortingMachine;
+
+/**
+ * A program that counts all the times a word has occurred in a txt file.
+ *
+ * @author Sumith Pinreddy & Michael Ta
+ */
+public final class TagCloudGenerator {
+
+    /**
+     * No argument constructor--private to prevent instantiation.
+     */
+    private TagCloudGenerator() {
+        // no code needed here
+    }
+
+    /**
+     * Compares pairs alphabetically by key. conversion done
+     */
+    private static final class Sort1 implements Comparator<Map.Entry<String, Integer>> {
+
+        @Override
+        public int compare(Map.Entry<String, Integer> o1, Map.Entry<String, Integer> o2) {
+
+            return o1.getKey().toLowerCase().compareTo(o2.getKey());
+        }
+
+    }
+
+    /**
+     * Compares pairs by decreasing value (count). conversion done
+     */
+    private static final class Sort2 implements Comparator<Map.Entry<String, Integer>> {
+
+        @Override
+        public int compare(Map.Entry<String, Integer> o1, Map.Entry<String, Integer> o2) {
+
+            return o2.getValue().compareTo(o1.getValue());
+
+        }
+
+    }
+
+    /**
+     * when given an input, the code will read each line and feed to
+     * tokenGenerator. The file reader will automatically turn all the text to
+     * lowercase converted
+     *
+     * @param input
+     *            given text file
+     * @param charSet
+     *            set of separator characters
+     * @param wordQueue
+     *            queue where terms will be stored
+     */
+
+    public static void fileReader(String inputFile, Map<String, Integer> wordMap) {
+        try {
+            BufferedReader reader = new BufferedReader(new FileReader(inputFile));
+
+            String line = "";
+            while ((line = reader.readLine()) != null) {
+                tokenGenerator(line.toLowerCase(), wordMap);
+            }
+
+            reader.close();
+
+        } catch (IOException e) {
+            System.out.println("Error reading file: " + e.getMessage());
+        }
+    }
+
+    /**
+     * tokenizes every word and stores in an array using the java.split
+     */
+    public static void tokenGenerator(String text, Map<String, Integer> wordMap) {
+        String[] tokens = text.split(" \\t,.-:;/\\\"!?_@#$%&*[]()+-={}");
+
+        for (String word : tokens) {
+            if (!word.equals("")) {
+                wordMap.put(word, wordMap.getOrDefault(word, 0) + 1);
+            }
+        }
+
+    }
+
+    /*
+     * Sorts entries by decreasing count
+     */
+    public static List<Map.Entry<String, Integer>> sortByCount(
+            Map<String, Integer> wordMap) {
+
+        List<Map.Entry<String, Integer>> list = new ArrayList<>(wordMap.entrySet());
+
+        Collections.sort(list, new Sort1());
+
+        return list;
+
+    }
+
+    public static void sortAlphabetically(List<Map.Entry<String, Integer>> list) {
+        Collections.sort(list, new Sort2());
+    }
+
+    /**
+     * Returns the CSS font size class number based on count range.
+     *
+     * @param count
+     *            word count
+     * @param min
+     *            minimum count in selected words
+     * @param max
+     *            maximum count in selected words
+     * @return font size number from 11 to 48
+     */
+    private static int getFontSize(int count, int min, int max) {
+        final int minFont = 11;
+        final int maxFont = 48;
+
+        if (max == min) {
+            return (minFont + maxFont) / 2;
+        }
+
+        return minFont + (count - min) * (maxFont - minFont) / (max - min);
+    }
+
+    /**
+     * Creates the HTML output page displaying the tag cloud.
+     *
+     * @param outputFile
+     *            output html file name
+     * @param inputFile
+     *            input text file name
+     * @param topWords
+     *            queue of top words sorted alphabetically
+     * @param numWords
+     *            number of words included
+     */
+    private static void tagCloudPage(String outputFile, String inputFile,
+            Queue<Pair<String, Integer>> topWords, int numWords) {
+
+        SimpleWriter outFile = new SimpleWriter1L(outputFile);
+
+        Queue<Map.Pair<String, Integer>> wordsToPrint = new Queue1L<>();
+
+        int min = Integer.MAX_VALUE;
+        int max = Integer.MIN_VALUE;
+
+        while (topWords.length() > 0) {
+            Map.Pair<String, Integer> p = topWords.dequeue();
+            wordsToPrint.enqueue(p);
+
+            if (p.value() < min) {
+                min = p.value();
+            }
+            if (p.value() > max) {
+                max = p.value();
+            }
+        }
+
+        outFile.println("<html>");
+        outFile.println("<head>");
+        outFile.println("<title>Top " + numWords + " words in " + inputFile + "</title>");
+        outFile.println(
+                "<link href=\"https://cse22x1.engineering.osu.edu/2231/web-sw2/assignments/projects/tag-cloud-generator/data/tagcloud.css\" rel=\"stylesheet\" type=\"text/css\">");
+        outFile.println(
+                "<link href=\"tagcloud.css\" rel=\"stylesheet\" type=\"text/css\">");
+        outFile.println("</head>");
+        outFile.println("<body>");
+        outFile.println("<h2>Top " + numWords + " words in " + inputFile + "</h2>");
+        outFile.println("<hr>");
+        outFile.println("<div class=\"cbox\">");
+        outFile.println("<p class=\"cdiv\">");
+
+        while (wordsToPrint.length() > 0) {
+            Map.Pair<String, Integer> p = wordsToPrint.dequeue();
+            int fontSize = getFontSize(p.value(), min, max);
+            outFile.println("<span style=\"cursor:default\" class=\"f" + fontSize
+                    + "\" title=\"count: " + p.value() + "\">" + p.key() + "</span>");
+        }
+
+        outFile.println("</p>");
+        outFile.println("</div>");
+        outFile.println("</body>");
+        outFile.println("</html>");
+
+        outFile.close();
+    }
+
+    /**
+     * Selects the top {@code numWords} entries from the given SortingMachine
+     * (which is sorted by decreasing count) and returns them in a queue sorted
+     * alphabetically. converted
+     *
+     * 
+     */
+    private static List<Map.Entry<String, Integer>> topWordsList(
+            List<Map.Entry<String, Integer>> list, int numWords) {
+
+        if (numWords > list.size()) {
+            numWords = list.size();
+        }
+
+        return new ArrayList<>(list.subList(0, numWords));
+    }
+
+    /**
+     * Main method.
+     *
+     * @param args
+     *            the command line arguments; unused here
+     */
+    public static void main(String[] args) {
+        SimpleWriter out = new SimpleWriter1L();
+        SimpleReader in = new SimpleReader1L();
+        // map to store all unsorted terms
+        Map<String, Integer> storeMap = new Map1L<>();
+        // set to store all the keys to be inputted into the map
+        Set<String> wordSet = new Set1L<>();
+        // used to get the num of occurences
+        Queue<String> wordQueue = new Queue1L<>();
+        // separator set
+        Set<Character> charSet = new Set1L<>();
+
+        String separators = " \t\n\r,-.!?[]';:/()";
+
+        // adds separators to the charSet
+        newElement(separators, charSet);
+
+        out.print("Enter the input file: ");
+        String input = in.nextLine();
+        out.print("Enter the output file: ");
+        String output = in.nextLine();
+        SimpleReader inFile = new SimpleReader1L(input);
+        out.print("Enter the positive number of words you want included: ");
+        int numWords = in.nextInteger();
+        while (numWords <= 0) {
+            out.println();
+            out.print("Enter a positive integer: ");
+            numWords = in.nextInteger();
+        }
+        // reads the file and tokenizes everything in it
+        fileReader(inFile, charSet, wordQueue);
+        // makes sure that the keys are not duplicates
+        transferToSet(wordQueue, wordSet);
+        // this is creating the map that stores all the terms unsorted
+        addKeysToMap(storeMap, wordSet);
+        addValueToMap(storeMap, wordQueue);
+        // note: this method will sort all the terms,
+        // but make sure you only output the numWords the user wants.
+        SortingMachine<Map.Pair<String, Integer>> sortedTerms = sortMap(storeMap);
+        Queue<Map.Pair<String, Integer>> topWords = topWordsQueue(sortedTerms, numWords);
+        tagCloudPage(output, input, topWords, numWords);
+
+        inFile.close();
+        in.close();
+        out.close();
+    }
+}
